@@ -19,7 +19,7 @@ spring:
 
 s3:
   endpoint: ${S3_ENDPOINT}
-  access-key: ${S3_ACCESS}
+  access-key: ${S3_ACCESS_KEY}
   secret-key: ${S3_SECRET_KEY}
   bucket: ${S3_BUCKET}
 
@@ -29,3 +29,16 @@ report-scheduler:
 
 product-service:
   url: ${PRODUCT_SERVICE_URL}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus, health
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  file:
+    name: ${LOG_DIR}/report-service/application.log

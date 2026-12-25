@@ -10,6 +10,9 @@ services:
       - "5433:5432"
     volumes:
       - product-service-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - crm-network
 
   outer-service-db:
     image: postgres:16
@@ -22,6 +25,9 @@ services:
       - "5434:5432"
     volumes:
       - outer-service-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - crm-network
 
   analytic-service-db:
     image: postgres:16
@@ -34,6 +40,9 @@ services:
       - "5435:5432"
     volumes:
       - analytic-service-db-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - crm-network
 
   postgres-kc:
     image: postgres:16-alpine
@@ -45,6 +54,13 @@ services:
     restart: always
     volumes:
       - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER} -d keycloak-db" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - crm-network
 
   keycloak:
     image: quay.io/keycloak/keycloak
@@ -57,11 +73,15 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres-kc:5432/keycloak-db
       KC_DB_USERNAME: ${DB_USER}
       KC_DB_PASSWORD: ${DB_PASSWORD}
-      KC_HTTP_ENABLED: trueк
+      KC_HTTP_ENABLED: true
     ports:
       - 8080:8080
     depends_on:
-      - postgres-kc
+      postgres-kc:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - crm-network
 
   kafka:
     image: confluentinc/cp-kafka:7.5.0
@@ -84,6 +104,9 @@ services:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
     volumes:
       - kafka-data:/var/lib/kafka/data
+    restart: unless-stopped
+    networks:
+      - crm-network
 
   minio:
     image: pgsty/silo:latest
@@ -98,10 +121,11 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      test: [ "CMD-SHELL", "mc ready local || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
     networks:
       - crm-network
 
@@ -120,6 +144,72 @@ services:
     networks:
       - crm-network
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yaml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    networks:
+      - crm-network
+
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    ports:
+      - "13100:3100"
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+    command: -config.file=/etc/loki/config.yaml
+    restart: unless-stopped
+    networks:
+      - crm-network
+
+  promtail:
+    image: grafana/promtail:latest
+    container_name: promtail
+    volumes:
+      - ./monitoring/promtail/promtail-config.yaml:/etc/promtail/config.yaml:ro
+      - ./logs/product-service:/var/log/product-service:ro
+      - ./logs/outer-service:/var/log/outer-service:ro
+      - ./logs/analytic-service:/var/log/analytic-service:ro
+      - ./logs/report-service:/var/log/report-service:ro
+    command: -config.file=/etc/promtail/config.yaml
+    depends_on:
+      loki:
+        condition: service_started
+    restart: unless-stopped
+    networks:
+      - crm-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+    networks:
+      - crm-network
+
 volumes:
   product-service-db-data:
   outer-service-db-data:
@@ -127,6 +217,9 @@ volumes:
   keycloak-db-data:
   kafka-data:
   minio_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
 
 networks:
   crm-network:

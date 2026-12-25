@@ -1,0 +1,34 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: product-service
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: product-service
+          service: product-service
+          __path__: /var/log/product-service/*.log
+
+  - job_name: outer-service
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: outer-service
+          service: outer-service
+          __path__: /var/log/outer-service/*.log
+
+  - job_name: analytic-service
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: analytic-service
+          service: analytic-service
+          __path__: /var/log/analytic-service/*.log

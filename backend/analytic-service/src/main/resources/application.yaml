@@ -28,3 +28,16 @@ spring:
       properties:
         spring.json.trusted.packages: "*"
         spring.json.value.default.type: ru.crm.common_lib.dto.event.SendToPartnerEvent
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus, health
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  file:
+    name: ${LOG_DIR}/analytic-service/application.log
